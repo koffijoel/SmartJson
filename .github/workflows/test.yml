@@ -1,0 +1,25 @@
+name: Tests
+on:
+  workflow_call:
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lint and types
+        if: matrix.python == '3.12'
+        run: pip install ruff mypy && ruff check . && mypy smartjson
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+      - name: Examples and CLI
+        env:
+          PYTHONPATH: .
+        run: |
+          for f in examples/*.py; do python "$f" > /dev/null || exit 1; done
+          echo '{"b": 1, "a": [1, 2]}' | python -m smartjson get - a[1]

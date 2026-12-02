@@ -2,7 +2,7 @@ from __future__ import print_function, unicode_literals, division, absolute_impo
 import unittest
 import os
 import io # For Python 2/3 compatible file I/O
-import six # For Python 2/3 compatibility
+from smartjson._legacy import six  # stand-in: the six package is no longer needed
 import json # For malformed JSON test
 from smartjson.core import (
     _KObject,
