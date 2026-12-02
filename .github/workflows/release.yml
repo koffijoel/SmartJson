@@ -1,87 +1,50 @@
-name: Create Release and Publish
-
+# Every push to master is tested. When smartjson/__init__.py holds a version without a tag,
+# a GitHub release vX.Y.Z is created and, if the repository variable PYPI_PUBLISH is "true",
+# the package is published to PyPI (API token secret, or Trusted Publishing without it).
+name: Release
 on:
   push:
-    tags:
-      - 'v*.*.*' # Triggers on tags like v0.1.0, v1.0.0, etc.
-
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+concurrency: release
 jobs:
-  build-and-release:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # Required to create a GitHub release
-
+  test:
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: test
+    runs-on: ubuntu-22.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/smartjson/
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v3
-
-    - name: Set up Python
-      uses: actions/setup-python@v3
-      with:
-        python-version: '3.x' # Use a recent Python 3 for building
-
-    - name: Install build dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install build setuptools wheel
-
-    - name: Build package
-      run: python -m build --sdist --wheel .
-
-    - name: Create GitHub Release
-      id: create_release
-      uses: softprops/action-gh-release@v1
-      with:
-        files: dist/* # Upload all files from the dist directory
-        # The release name will be the tag name by default
-        # The body of the release will be empty by default, can be populated by release-drafter or manually
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # This is automatically provided by GitHub Actions
-
-  # Optional: Publish to PyPI
-  # Ensure PyPI token is configured as a secret named PYPI_API_TOKEN in GitHub repository settings
-  # publish-to-pypi:
-  #   needs: build-and-release # Run after building
-  #   runs-on: ubuntu-latest
-  #   environment: # Optional: define an environment in GitHub for PyPI publishing if you want protection rules
-  #     name: pypi
-  #     url: https://pypi.org/p/smartjson # Replace 'smartjson' if your PyPI package name is different
-  #   permissions:
-  #     id-token: write # Required for trusted publishing
-  #
-  #   steps:
-  #   - name: Download all build artifacts
-  #     uses: actions/download-artifact@v3
-  #     with:
-  #       name: github-release # This assumes the create-release step names its artifact this, or adjust as needed
-  #       path: dist/ # Download to dist directory
-  #
-  #   # If softprops/action-gh-release doesn't produce a downloadable artifact in a way that
-  #   # pypa/gh-action-pypi-publish can consume directly, you might need to rebuild or ensure artifacts are correctly passed.
-  #   # The 'softprops/action-gh-release' uploads directly. For PyPI, you typically re-download or use artifacts from the build job.
-  #   # For simplicity, let's assume we'll re-use the `dist` folder from the build job if run on same runner, or use artifacts.
-  #   # The following steps are more typical if PyPI publishing is a separate job.
-  #
-  #   - name: Checkout code (if needed, or use downloaded artifacts)
-  #     # uses: actions/checkout@v3 # Only if you need to rebuild or access repo files
-  #
-  #   - name: Set up Python for PyPI publish
-  #     uses: actions/setup-python@v3
-  #     with:
-  #       python-version: '3.x'
-  #
-  #   # This step assumes the 'dist' directory from the build job is available.
-  #   # If build-and-release and publish-to-pypi are separate jobs without artifact passing,
-  #   # you would need to ensure 'dist/*' is available.
-  #   # One way is to upload 'dist' as an artifact in the build job and download it here.
-  #
-  #   - name: Publish to PyPI
-  #     uses: pypa/gh-action-pypi-publish@release/v1
-  #     with:
-  #       # user: __token__ # Not needed with trusted publishing or API token
-  #       # password: ${{ secrets.PYPI_API_TOKEN }} # Use this if not using trusted publishing
-  #       # For trusted publishing (preferred):
-  #       # See: https://docs.pypi.org/trusted-publishers/using-a-trusted-publisher/
-  #       # Ensure your PyPI project is configured for trusted publishing with GitHub Actions.
-  #       # skip_existing: true # Optional: if you might re-run on same tag
-  #       packages_dir: dist/
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: v
+        run: |
+          v=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('smartjson/__init__.py').read()).group(1))")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse "v$v" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Build
+        run: pip install build && python -m build
+      - name: GitHub release
+        if: steps.v.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk "/^## \\[${{ steps.v.outputs.version }}\\]/{f=1;next} /^## \\[/{f=0} f" CHANGELOG.md > notes.md
+          gh release create "v${{ steps.v.outputs.version }}" dist/* --title "smartjson ${{ steps.v.outputs.version }}" \
+            --notes-file notes.md --target "$GITHUB_SHA"
+      - name: Publish to PyPI
+        if: vars.PYPI_PUBLISH == 'true' && (steps.v.outputs.exists == 'false' || github.event_name == 'workflow_dispatch')
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          skip-existing: true

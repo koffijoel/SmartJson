@@ -5,8 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.1.0] - YYYY-MM-DD
-*(User will need to replace YYYY-MM-DD with the actual release date)*
+## [3.0.0] - 2026-12-02
+
+A rewrite of the engine: no dependencies, fully typed, Python 3.9+. The 2.x `SmartJson` class keeps
+working unchanged (with a DeprecationWarning), so existing code does not break.
+
+### Added
+- `dumps` / `loads` / `dump` / `load`, `to_data` / `from_data`: the new API.
+- **Typed loading**: `loads(text, Order)` rebuilds dataclasses, NamedTuples, TypedDicts and plain
+  classes from their type hints, including `list[...]`, `dict[...]`, `tuple[...]`, `set[...]`,
+  `Optional`, `Union`, `Literal`, `Annotated`.
+- **Modern types**: datetime/date/time in ISO 8601 with time zones (and `Z`), timedelta, Decimal
+  without precision loss, UUID, Path, bytes (base64), complex, Enum/IntEnum, set/frozenset/deque.
+- **Custom types**: `@smartjson.encoder(T)`, `@smartjson.decoder(T)`, `register()`; `__json__()` /
+  `to_json()` hooks.
+- **Field options**: `smartjson.field(alias=..., exclude=...)`, `naming="camel" | "pascal" | "snake" |
+  "kebab"` or a function, `omit_none`, `extra="forbid"`, `strict=False`.
+- `JsonObject`: what `loads()` returns without a type, a dict with attribute access.
+- `validate(data, schema)`: against a type or the 2.x schema format (plus `enum` and `nullable`),
+  with the path of the error.
+- Command line `smartjson` (`format`, `validate`, `get`, `convert`), also `python -m smartjson`.
+- Errors carry a `path` such as `$.items[1].item_id`.
+- Atomic file writes; `py.typed`; strict mypy; CI on Python 3.9 to 3.13; automatic releases.
+
+### Fixed (new API; the 2.x class keeps its output for compatibility)
+- `None` was written as `""`: it is `null`.
+- Dates came back as strings unless they had exactly one format.
+- Objects were wrapped in `{"ClassName": ...}`; dicts inside lists were wrapped in an extra list.
+
+### Removed
+- Python 2.7 and 3.x < 3.9 support (it could not run there anyway), the `six` dependency,
+  `setup.py`, leftover generated notes in the source, committed `__pycache__` and sample outputs.
+
+## [2.1.0] - 2025-06-05
 
 ### Added
 - **Schema Validation**: Implemented comprehensive schema validation for both serialization and deserialization.
